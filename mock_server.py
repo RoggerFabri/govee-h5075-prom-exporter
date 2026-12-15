@@ -132,8 +132,11 @@ def metrics():
     with lock:
         lines = []
         
-        # Govee sensor metrics
+        # Govee sensor metrics (stale/never_seen devices publish no current values,
+        # like the real exporter after a stale reset)
         for name, data in devices.items():
+            if device_status.get(name, "active") != "active":
+                continue
             lines.extend([
                 f'govee_h5075_temperature{{name="{name}"}} {data["temperature"]:.1f}',
                 f'govee_h5075_humidity{{name="{name}"}} {data["humidity"]:.1f}',
@@ -148,6 +151,18 @@ def metrics():
         ])
         for name, status in device_status.items():
             lines.append(f'govee_device_status{{name="{name}",status="{status}"}} 1')
+
+        # Per-device last-seen timestamps; stale/never_seen devices frozen 3 h back
+        lines.extend([
+            '',
+            '# HELP govee_device_last_seen_seconds Unix time of the last BLE advertisement per device',
+            '# TYPE govee_device_last_seen_seconds gauge',
+        ])
+        for name, status in device_status.items():
+            if name not in devices or status == 'never_seen':
+                continue  # never seen: no advertisement ever recorded
+            age = 3 * 3600 if status == 'stale' else 0
+            lines.append(f'govee_device_last_seen_seconds{{name="{name}"}} {time.time() - age:.0f}')
         
         # OpenMeteo metrics (only if enabled)
         if openmeteo_enabled:
@@ -248,5 +263,5 @@ OpenMeteo Integration: {openmeteo_status}
 Press Ctrl+C to stop
 """)
     
-    # Start Flask server
-    app.run(host='0.0.0.0', port=5000, debug=False) 
+    # Start Flask server (port 5000 collides with macOS AirPlay; MOCK_PORT overrides)
+    app.run(host='127.0.0.1', port=int(os.getenv('MOCK_PORT', '5000')), debug=False)

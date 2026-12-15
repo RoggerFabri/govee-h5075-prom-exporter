@@ -17,6 +17,20 @@ function parseMetrics(text) {
             return;
         }
 
+        // Parse per-device last-seen timestamp (Unix seconds)
+        const lastSeenMatch = line.match(/govee_device_last_seen_seconds\{name="([^"]+)"\}\s+([-\d.]+)/);
+        if (lastSeenMatch) {
+            const [, name, value] = lastSeenMatch;
+            if (!rooms[name]) {
+                rooms[name] = {
+                    group: DEVICE_GROUPS[name] || 'Ungrouped',
+                    displayName: getDisplayName(name)
+                };
+            }
+            rooms[name].lastSeen = parseFloat(value);
+            return;
+        }
+
         // Parse device status metrics
         const statusMatch = line.match(/govee_device_status\{name="([^"]+)",status="([^"]+)"\}\s+([-\d.]+)/);
         if (statusMatch) {

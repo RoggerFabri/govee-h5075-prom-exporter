@@ -1,6 +1,6 @@
 # Dashboard zone colors, dead-sensor treatment, numeric hierarchy — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Make the sensor dashboard's bars encode reading state instead of decorating with one gradient, make dead sensors read as dead (dash + "last seen … ago"), and give the numbers visual priority over their labels.
 
@@ -37,11 +37,11 @@
 **Interfaces:**
 - Produces: gauge `govee_device_last_seen_seconds{name}` = Unix seconds of last advertisement; survives a stale reset; label deleted with the device's config removal.
 
-- [ ] **Step 1: Write the failing tests** — extend the three named tests: after `parseGoveeData`, last-seen gauge ≈ now; after two `checkForStaleMetrics` runs, the gauge still holds the old timestamp; after `loadKnownGovees` without the device, the gauge label is gone.
-- [ ] **Step 2: Run to verify red** — `go test ./src -run 'TestParseGoveeData|TestCheckForStaleMetrics_ResetsOnce|TestUpdateAllDeviceStatuses_ConfigRemovalCleansStatus'`
-- [ ] **Step 3: Implement** — declare/register `deviceLastSeenGauge` with label `name`; set it in `parseGoveeData` next to `lastUpdateTime`; do NOT delete it in `checkForStaleMetrics`; delete the label in `loadKnownGovees` where status labels are cleaned.
-- [ ] **Step 4: Run to verify green** — same command, plus `go test -race ./src`.
-- [ ] **Step 5: Commit** — `feat(metrics): expose per-device last-seen timestamp`
+- [x] **Step 1: Write the failing tests** — extend the three named tests: after `parseGoveeData`, last-seen gauge ≈ now; after two `checkForStaleMetrics` runs, the gauge still holds the old timestamp; after `loadKnownGovees` without the device, the gauge label is gone.
+- [x] **Step 2: Run to verify red** — `go test ./src -run 'TestParseGoveeData|TestCheckForStaleMetrics_ResetsOnce|TestUpdateAllDeviceStatuses_ConfigRemovalCleansStatus'`
+- [x] **Step 3: Implement** — declare/register `deviceLastSeenGauge` with label `name`; set it in `parseGoveeData` next to `lastUpdateTime`; do NOT delete it in `checkForStaleMetrics`; delete the label in `loadKnownGovees` where status labels are cleaned.
+- [x] **Step 4: Run to verify green** — same command, plus `go test -race ./src`.
+- [x] **Step 5: Commit** — `feat(metrics): expose per-device last-seen timestamp`
 
 ### Task 2: Dead-sensor treatment
 
@@ -53,9 +53,9 @@
 - Consumes: `deviceData.lastSeen` (Unix seconds), existing `buildRenderContext().isStale`.
 - Produces: `.card .last-seen` element with humanized age ("4 min ago", "3 h ago", "2 d ago"); placeholder value `—` with no unit.
 
-- [ ] **Step 1:** placeholder branch emits `<span class="value-num">—</span>` (no unit); stale cards get a `<div class="last-seen">Last seen …</div>` after the metrics block (desktop and mobile-compact paths).
-- [ ] **Step 2:** CSS: `.last-seen` small, muted; `.card-stale` dimmed if not already.
-- [ ] **Step 3:** weather cards excluded (no status, no lastSeen).
+- [x] **Step 1:** placeholder branch emits `<span class="value-num">—</span>` (no unit); stale cards get a `<div class="last-seen">Last seen …</div>` after the metrics block (desktop and mobile-compact paths).
+- [x] **Step 2:** CSS: `.last-seen` small, muted; `.card-stale` dimmed if not already.
+- [x] **Step 3:** weather cards excluded (no status, no lastSeen).
 
 ### Task 3: Zone-colored bars
 
@@ -65,9 +65,9 @@
 **Interfaces:**
 - Produces: `zoneClass(type, value)` → `zone-cold|zone-comfort|zone-hot|zone-dry|zone-damp|zone-batt-low|zone-batt-mid|zone-batt-ok|zone-unknown`.
 
-- [ ] **Step 1:** palette vars: cold `#4aa8ff`, comfort `#3ecf8e`, dry `#ffb020`, hot `#ff5c5c` (dark theme slightly brighter variants).
-- [ ] **Step 2:** mapping: temperature `<LOW` cold, `≤HIGH` comfort, `>HIGH` hot; humidity `<LOW` dry, `≤HIGH` comfort, `>HIGH` damp(=cold blue); battery `≤LOW` hot, `<25` dry, else comfort.
-- [ ] **Step 3:** class on `.metric` div in both render paths; CSS overrides `--gradient-primary` fill per zone; unknown/placeholder track stays muted.
+- [x] **Step 1:** palette vars: cold `#4aa8ff`, comfort `#3ecf8e`, dry `#ffb020`, hot `#ff5c5c` (dark theme slightly brighter variants).
+- [x] **Step 2:** mapping: temperature `<LOW` cold, `≤HIGH` comfort, `>HIGH` hot; humidity `<LOW` dry, `≤HIGH` comfort, `>HIGH` damp(=cold blue); battery `≤LOW` hot, `<25` dry, else comfort.
+- [x] **Step 3:** class on `.metric` div in both render paths; CSS overrides `--gradient-primary` fill per zone; unknown/placeholder track stays muted.
 
 ### Task 4: Numeric hierarchy
 
@@ -77,10 +77,10 @@
 **Interfaces:**
 - Produces: value text node only inside `.value-num`; unit in `.value-unit` (smaller, ~65% opacity).
 
-- [ ] **Step 1:** split in `createMetricElement` (both branches) and `updateMetricValues` (compare/update `.value-num` text, keep unit span untouched).
-- [ ] **Step 2:** CSS: `.value-num` tabular-nums, larger; `.value-unit` smaller, muted.
+- [x] **Step 1:** split in `createMetricElement` (both branches) and `updateMetricValues` (compare/update `.value-num` text, keep unit span untouched).
+- [x] **Step 2:** CSS: `.value-num` tabular-nums, larger; `.value-unit` smaller, muted.
 
 ### Task 5: Build, verify, ship
 
-- [ ] **Step 1:** `node build-css.js && node build-js.js`; start `mock_server.py`; screenshot light+dark, desktop+mobile in the user's browser; check stale card, zone colors, weather card.
-- [ ] **Step 2:** commit frontend as `feat(ui): zone-colored bars, dead-sensor treatment, numeric hierarchy`; push; watch build green.
+- [x] **Step 1:** `node build-css.js && node build-js.js`; start `mock_server.py`; screenshot light+dark, desktop+mobile in the user's browser; check stale card, zone colors, weather card.
+- [x] **Step 2:** commit frontend as `feat(ui): zone-colored bars, dead-sensor treatment, numeric hierarchy`; push; watch build green.

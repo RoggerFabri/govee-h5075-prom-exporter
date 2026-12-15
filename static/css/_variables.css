@@ -19,6 +19,12 @@
     --header-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
     --gradient-primary: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
     
+    /* Zone colors for metric bars: the fill encodes the reading's state */
+    --zone-cold: #2f86eb;
+    --zone-comfort: #2e9e6b;
+    --zone-dry: #d98a06;
+    --zone-hot: #d64545;
+    
     /* Weather Variables */
     --weather-accent: rgba(59, 130, 246, 0.3);
     --weather-accent-light: rgba(96, 165, 250, 0.25);
@@ -103,5 +109,11 @@
     --weather-accent: rgba(96, 165, 250, 0.35);
     --weather-accent-light: rgba(147, 197, 253, 0.3);
     --weather-bg: rgba(96, 165, 250, 0.025);
+    
+    /* Zone colors - Dark Theme */
+    --zone-cold: #5ab0ff;
+    --zone-comfort: #4ade80;
+    --zone-dry: #fbbf24;
+    --zone-hot: #f87171;
 }
 

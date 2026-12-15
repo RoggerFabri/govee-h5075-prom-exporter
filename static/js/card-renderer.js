@@ -7,6 +7,42 @@ function normalizeTemp(temp) {
     return Math.max(0, Math.min(100, normalizedTemp));
 }
 
+// Zone class for a metric value: bars encode state, not decoration
+function zoneClass(type, value) {
+    if (type === 'temperature') {
+        if (value < TEMPERATURE_LOW_THRESHOLD) return 'zone-cold';
+        if (value > TEMPERATURE_HIGH_THRESHOLD) return 'zone-hot';
+        return 'zone-comfort';
+    }
+    if (type === 'humidity') {
+        if (value < HUMIDITY_LOW_THRESHOLD) return 'zone-dry';
+        if (value > HUMIDITY_HIGH_THRESHOLD) return 'zone-damp';
+        return 'zone-comfort';
+    }
+    if (value <= BATTERY_LOW_THRESHOLD) return 'zone-hot';
+    if (value < 25) return 'zone-dry';
+    return 'zone-comfort';
+}
+
+const ZONE_CLASSES = ['zone-cold', 'zone-comfort', 'zone-dry', 'zone-hot', 'zone-damp', 'zone-unknown'];
+
+function setZone(metricEl, type, value) {
+    const zone = zoneClass(type, value);
+    if (!metricEl.classList.contains(zone)) {
+        metricEl.classList.remove(...ZONE_CLASSES);
+        metricEl.classList.add(zone);
+    }
+}
+
+// Humanized age of a Unix-seconds timestamp, for stale cards
+function humanizeAgo(unixSeconds) {
+    const delta = Date.now() / 1000 - unixSeconds;
+    if (delta < 90) return 'just now';
+    if (delta < 5400) return `${Math.round(delta / 60)} min ago`;
+    if (delta < 172800) return `${Math.round(delta / 3600)} h ago`;
+    return `${Math.round(delta / 86400)} d ago`;
+}
+
 // Helper function to escape HTML
 function escapeHtml(str) {
     const div = document.createElement('div');
@@ -18,11 +54,11 @@ function escapeHtml(str) {
 function createMetricElement(label, value, unit, type, previousValue = null, showPlaceholder = false) {
     if (showPlaceholder) {
         return `
-        <div class="metric ${type}" data-value="-">
+        <div class="metric ${type} zone-unknown" data-value="-">
             <div class="metric-header">
                 <span>${label}</span>
                 <span class="metric-value" aria-label="${label} is unavailable">
-                    -${unit}
+                    <span class="value-num">—</span><span class="value-unit"></span>
                 </span>
             </div>
             <div class="progress-bar" 
@@ -97,11 +133,11 @@ function createMetricElement(label, value, unit, type, previousValue = null, sho
     }
 
     return `
-        <div class="metric ${type}" data-value="${value}">
+        <div class="metric ${type} ${zoneClass(type, value)}" data-value="${value}">
             <div class="metric-header">
                 <span>${label}</span>
                 <span class="metric-value ${changeClass}" aria-label="${label} is ${value}${unit}">
-                    ${value}${unit}
+                    <span class="value-num">${value}</span><span class="value-unit">${unit}</span>
                     ${warningIcon}
                 </span>
             </div>
@@ -313,12 +349,18 @@ class CardRenderer {
         const warningChip = context.statusLabel && context.isDesktop ? 
             this.createWarningChip(context.status, context.statusLabel) : '';
         
+        // How long ago a stale/missing sensor last advertised
+        const lastSeenRow = context.isStale && !context.isWeatherStation && typeof deviceData.lastSeen !== 'undefined'
+            ? `<div class="last-seen" role="status">Last seen ${humanizeAgo(deviceData.lastSeen)}</div>`
+            : '';
+        
         // For missing/stale devices without metrics in mobile/auto: simpler structure
         if (!context.hasMetrics && context.isStale && !context.isWeatherStation && !context.isDesktop) {
             return `
                 <div class="${cardClass}" data-room="${escapeHtml(deviceName)}"${statusTooltip}>
                     <h2>${title}</h2>
                     ${compactMetrics}
+                    ${lastSeenRow}
                 </div>
             `;
         }
@@ -336,6 +378,7 @@ class CardRenderer {
                     ${compactMetrics}
                 </div>
                 ${finalMetricsBlock}
+                ${lastSeenRow}
                 ${weatherFooter}
             </div>
         `;
@@ -350,6 +393,7 @@ class CardRenderer {
         // Update classes
         cardElement.classList.toggle('card-stale', context.isStale && !context.isWeatherStation);
         cardElement.classList.toggle('card-no-metrics', context.shouldAddNoMetricsClass);
+        this.updateLastSeenElement(cardElement, context, deviceData);
         
         // Update tooltip
         if (context.statusLabel) {
@@ -438,7 +482,7 @@ class CardRenderer {
         
         // If card has placeholder metrics (from desktop), convert to mobile compact layout
         const hasPlaceholderMetrics = cardElement.querySelectorAll('.metric').length === 3 && 
-            cardElement.querySelector('.metric .metric-value')?.textContent?.includes('-');
+            cardElement.querySelector('.metric .value-num')?.textContent === '—';
         
         if (hasPlaceholderMetrics && !context.shouldAddNoMetricsClass) {
             // Remove placeholder metrics
@@ -502,6 +546,26 @@ class CardRenderer {
         }
     }
     
+    // Keep the "Last seen …" row in sync with the current context
+    updateLastSeenElement(cardElement, context, deviceData) {
+        const existing = cardElement.querySelector('.last-seen');
+        const show = context.isStale && !context.isWeatherStation && typeof deviceData.lastSeen !== 'undefined';
+        if (!show) {
+            if (existing) existing.remove();
+            return;
+        }
+        const text = `Last seen ${humanizeAgo(deviceData.lastSeen)}`;
+        if (existing) {
+            if (existing.textContent !== text) existing.textContent = text;
+            return;
+        }
+        const div = document.createElement('div');
+        div.className = 'last-seen';
+        div.setAttribute('role', 'status');
+        div.textContent = text;
+        cardElement.appendChild(div);
+    }
+    
     // Update metric values in existing card
     updateMetricValues(cardElement, deviceData, previousValues) {
         // Update temperature
@@ -509,21 +573,19 @@ class CardRenderer {
             const tempMetric = cardElement.querySelector('.temperature');
             if (tempMetric) {
                 const valueSpan = tempMetric.querySelector('.metric-value');
+                const numEl = valueSpan ? valueSpan.querySelector('.value-num') : null;
                 const progressBar = tempMetric.querySelector('.progress');
                 const newTemp = deviceData.temperature.toFixed(1);
                 
-                if (valueSpan) {
-                    const currentText = valueSpan.childNodes[0]?.textContent?.trim();
-                    if (currentText !== `${newTemp}°C`) {
-                        if (previousValues.temperature !== null && Math.abs(deviceData.temperature - previousValues.temperature) >= 0.1) {
-                            valueSpan.classList.add('changed');
-                            setTimeout(() => valueSpan.classList.remove('changed'), 1000);
-                        }
-                        if (valueSpan.childNodes[0]) {
-                            valueSpan.childNodes[0].textContent = `${newTemp}°C`;
-                        }
+                if (numEl && numEl.textContent !== newTemp) {
+                    if (previousValues.temperature !== null && Math.abs(deviceData.temperature - previousValues.temperature) >= 0.1) {
+                        valueSpan.classList.add('changed');
+                        setTimeout(() => valueSpan.classList.remove('changed'), 1000);
                     }
+                    numEl.textContent = newTemp;
                 }
+                
+                setZone(tempMetric, 'temperature', deviceData.temperature);
                 
                 if (progressBar) {
                     const newWidth = normalizeTemp(deviceData.temperature);
@@ -537,21 +599,19 @@ class CardRenderer {
             const humidMetric = cardElement.querySelector('.humidity');
             if (humidMetric) {
                 const valueSpan = humidMetric.querySelector('.metric-value');
+                const numEl = valueSpan ? valueSpan.querySelector('.value-num') : null;
                 const progressBar = humidMetric.querySelector('.progress');
                 const newHumid = deviceData.humidity.toFixed(1);
                 
-                if (valueSpan) {
-                    const currentText = valueSpan.childNodes[0]?.textContent?.trim();
-                    if (currentText !== `${newHumid}%`) {
-                        if (previousValues.humidity !== null && Math.abs(deviceData.humidity - previousValues.humidity) >= 0.1) {
-                            valueSpan.classList.add('changed');
-                            setTimeout(() => valueSpan.classList.remove('changed'), 1000);
-                        }
-                        if (valueSpan.childNodes[0]) {
-                            valueSpan.childNodes[0].textContent = `${newHumid}%`;
-                        }
+                if (numEl && numEl.textContent !== newHumid) {
+                    if (previousValues.humidity !== null && Math.abs(deviceData.humidity - previousValues.humidity) >= 0.1) {
+                        valueSpan.classList.add('changed');
+                        setTimeout(() => valueSpan.classList.remove('changed'), 1000);
                     }
+                    numEl.textContent = newHumid;
                 }
+                
+                setZone(humidMetric, 'humidity', deviceData.humidity);
                 
                 if (progressBar) {
                     progressBar.style.width = `${Math.max(0, deviceData.humidity)}%`;
@@ -564,21 +624,19 @@ class CardRenderer {
             const battMetric = cardElement.querySelector('.battery');
             if (battMetric) {
                 const valueSpan = battMetric.querySelector('.metric-value');
+                const numEl = valueSpan ? valueSpan.querySelector('.value-num') : null;
                 const progressBar = battMetric.querySelector('.progress');
                 const newBatt = Math.round(deviceData.battery);
                 
-                if (valueSpan) {
-                    const currentText = valueSpan.childNodes[0]?.textContent?.trim();
-                    if (currentText !== `${newBatt}%`) {
-                        if (previousValues.battery !== null && Math.abs(deviceData.battery - previousValues.battery) >= 0.1) {
-                            valueSpan.classList.add('changed');
-                            setTimeout(() => valueSpan.classList.remove('changed'), 1000);
-                        }
-                        if (valueSpan.childNodes[0]) {
-                            valueSpan.childNodes[0].textContent = `${newBatt}%`;
-                        }
+                if (numEl && numEl.textContent !== `${newBatt}`) {
+                    if (previousValues.battery !== null && Math.abs(deviceData.battery - previousValues.battery) >= 0.1) {
+                        valueSpan.classList.add('changed');
+                        setTimeout(() => valueSpan.classList.remove('changed'), 1000);
                     }
+                    numEl.textContent = `${newBatt}`;
                 }
+                
+                setZone(battMetric, 'battery', deviceData.battery);
                 
                 if (progressBar) {
                     progressBar.style.width = `${Math.max(0, deviceData.battery)}%`;

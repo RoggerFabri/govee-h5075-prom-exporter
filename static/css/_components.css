@@ -366,8 +366,31 @@
     .progress {
         height: 100%;
         border-radius: 6px;
-        transition: width 0.4s ease;
+        transition: width 0.4s ease, background-color 0.4s ease;
         background: var(--gradient-primary);
+    }
+
+    /* Zone fills: state, not decoration */
+    .metric.zone-cold .progress { background: var(--zone-cold); }
+    .metric.zone-comfort .progress { background: var(--zone-comfort); }
+    .metric.zone-dry .progress { background: var(--zone-dry); }
+    .metric.zone-hot .progress { background: var(--zone-hot); }
+    .metric.zone-damp .progress { background: var(--zone-cold); }
+    .metric.zone-unknown .progress { background: transparent; }
+
+    .last-seen {
+        margin-top: 10px;
+        font-size: 0.75rem;
+    }
+
+    .metric-value .value-num {
+        font-size: 1.15em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .metric-value .value-unit {
+        font-size: 0.8em;
+        opacity: 0.65;
     }
 
     .refresh-progress {
