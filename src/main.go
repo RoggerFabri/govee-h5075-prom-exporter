@@ -474,6 +474,10 @@ func parseGoveeData(govee KnownGovee, data []byte) {
 	// Check if values have changed from last logged values
 	// Use epsilon comparison for floating point values to handle precision issues
 	const epsilon = 0.01 // 0.01°C for temperature, 0.01% for humidity
+
+	// One critical section for all shared state: between separate locks a
+	// concurrent hot-reload (loadKnownGovees) could swap knownGovees mid-way,
+	// leaving the log padding inconsistent with the values just logged.
 	mutex.Lock()
 	lastValues, exists := deviceLastLoggedVals[govee.Name]
 	valuesChanged := !exists ||
@@ -489,20 +493,24 @@ func parseGoveeData(govee KnownGovee, data []byte) {
 			Battery:     batteryLevel,
 		}
 	}
+
+	// Find the longest name in knownGovees for consistent log padding
+	maxNameLength := 0
+	for _, g := range knownGovees {
+		if len(g.Name) > maxNameLength {
+			maxNameLength = len(g.Name)
+		}
+	}
+
+	if _, seen := deviceFirstSeen[govee.Name]; !seen {
+		deviceFirstSeen[govee.Name] = time.Now()
+	}
+	lastUpdateTime[govee.Name] = time.Now()
+	setDeviceStatusLocked(govee.Name, "active")
 	mutex.Unlock()
 
 	// Only log if values have changed
 	if valuesChanged {
-		// Format the log message with fixed-width fields
-		// Find the longest name in knownGovees for consistent padding
-		maxNameLength := 0
-		mutex.Lock()
-		for _, g := range knownGovees {
-			if len(g.Name) > maxNameLength {
-				maxNameLength = len(g.Name)
-			}
-		}
-		mutex.Unlock()
 		// Format the log message with padding
 		logMsg := fmt.Sprintf("%-*s | Temp: %5.2f°C | Humidity: %5.2f%% | Battery: %3d%%",
 			maxNameLength,
@@ -514,19 +522,31 @@ func parseGoveeData(govee KnownGovee, data []byte) {
 		log.Println(logMsg)
 	}
 
-	// Update Prometheus metrics
+	// Update Prometheus metrics (client_golang gauges are internally synchronized)
 	temperatureGauge.WithLabelValues(govee.Name).Set(temperature)
 	humidityGauge.WithLabelValues(govee.Name).Set(humidity)
 	batteryGauge.WithLabelValues(govee.Name).Set(float64(batteryLevel))
+}
 
-	// Update last seen time
-	mutex.Lock()
-	if _, exists := deviceFirstSeen[govee.Name]; !exists {
-		deviceFirstSeen[govee.Name] = time.Now()
+// restartRequiredChanges lists the config fields that goroutines capture at
+// startup and that therefore only take effect after a restart: the BLE scan
+// timings and the stale-metrics refresh interval / threshold. Hot-reload
+// updates everything else; for these the operator needs to be told.
+func restartRequiredChanges(oldCfg, newCfg *Config) []string {
+	if oldCfg == nil {
+		return nil
 	}
-	lastUpdateTime[govee.Name] = time.Now()
-	setDeviceStatusLocked(govee.Name, "active")
-	mutex.Unlock()
+	var changed []string
+	check := func(key, oldVal, newVal string) {
+		if oldVal != newVal {
+			changed = append(changed, key)
+		}
+	}
+	check("bluetooth.scanInterval", oldCfg.Bluetooth.ScanInterval, newCfg.Bluetooth.ScanInterval)
+	check("bluetooth.scanDuration", oldCfg.Bluetooth.ScanDuration, newCfg.Bluetooth.ScanDuration)
+	check("metrics.refreshInterval", oldCfg.Metrics.RefreshInterval, newCfg.Metrics.RefreshInterval)
+	check("metrics.staleThreshold", oldCfg.Metrics.StaleThreshold, newCfg.Metrics.StaleThreshold)
+	return changed
 }
 
 func checkForStaleMetrics(config *Config) {
@@ -540,6 +560,10 @@ func checkForStaleMetrics(config *Config) {
 			temperatureGauge.DeleteLabelValues(device)
 			humidityGauge.DeleteLabelValues(device)
 			batteryGauge.DeleteLabelValues(device)
+			// Drop the entry too: keeping it re-logs (and re-deletes) the reset
+			// on every tick forever. The device returns to tracking when its
+			// next advertisement lands in parseGoveeData.
+			delete(lastUpdateTime, device)
 
 			var macAddr string
 			for mac, govee := range knownGovees {
@@ -762,6 +786,12 @@ func main() {
 	go func() {
 		defer wg.Done()
 		watchConfigFile(ctx, func(newConfig *Config) {
+			currentConfigMu.RLock()
+			oldConfig := currentConfig
+			currentConfigMu.RUnlock()
+			if changed := restartRequiredChanges(oldConfig, newConfig); len(changed) > 0 {
+				log.Printf("Warning: %s changed but require a restart to take effect", strings.Join(changed, ", "))
+			}
 			loadKnownGovees(newConfig)
 			updateOpenMeteoConfig(newConfig)
 			// Update shared config for /config.js handler

@@ -2,11 +2,59 @@ package main
 
 import (
 	"context"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/spf13/viper"
 )
+
+// initConfig must work on its own viper instance: hot-reload calls it from a
+// timer goroutine, and the global instance accumulates state (config search
+// paths, env bindings) on every call.
+func TestInitConfigIsolatesFromGlobalViper(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/config.yaml", []byte("server:\n  port: 9999\n"), 0o644); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	t.Chdir(dir)
+	viper.Reset()
+
+	config, _, err := initConfig()
+	if err != nil {
+		t.Fatalf("initConfig: %v", err)
+	}
+	if config.Server.Port != "9999" {
+		t.Errorf("Server.Port = %v, want 9999 from config.yaml", config.Server.Port)
+	}
+	if got := viper.Get("server.port"); got != nil {
+		t.Errorf("global viper was touched: server.port = %v, want nil", got)
+	}
+}
+
+// Concurrent reloads (the fsnotify debounce goroutine) must not race each
+// other or a concurrent reader; run under -race.
+func TestInitConfigConcurrent(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for range 16 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, _, err := initConfig(); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+}
 
 func TestConfigInitialization(t *testing.T) {
 	t.Run("defaults", func(t *testing.T) {

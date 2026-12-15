@@ -112,63 +112,68 @@ func parseDuration(s string) time.Duration {
 // initConfig initializes configuration from defaults, config.yaml, and environment variables
 // Returns the config, a list of config sources for logging, and any error
 func initConfig() (*Config, []ConfigSource, error) {
+	// Own viper instance: watchConfigFile calls this from a timer goroutine,
+	// and the global instance is not safe for concurrent writes — plus every
+	// call would accumulate config search paths and env bindings on it.
+	v := viper.New()
+
 	// Step 1: Set default values
-	viper.SetDefault("server.port", defaultPort)
-	viper.SetDefault("bluetooth.scanInterval", defaultScanInterval)
-	viper.SetDefault("bluetooth.scanDuration", defaultScanDuration)
-	viper.SetDefault("openmeteo.enabled", defaultOpenMeteoEnabled)
-	viper.SetDefault("openmeteo.interval", defaultOpenMeteoInterval)
-	viper.SetDefault("openmeteo.latitude", defaultOpenMeteoLatitude)
-	viper.SetDefault("openmeteo.longitude", defaultOpenMeteoLongitude)
-	viper.SetDefault("metrics.refreshInterval", defaultRefreshInterval)
-	viper.SetDefault("metrics.staleThreshold", defaultStaleThreshold)
-	viper.SetDefault("thresholds.temperature.min", defaultTemperatureMin)
-	viper.SetDefault("thresholds.temperature.max", defaultTemperatureMax)
-	viper.SetDefault("thresholds.temperature.low", defaultTemperatureLowThreshold)
-	viper.SetDefault("thresholds.temperature.high", defaultTemperatureHighThreshold)
-	viper.SetDefault("thresholds.humidity.low", defaultHumidityLowThreshold)
-	viper.SetDefault("thresholds.humidity.high", defaultHumidityHighThreshold)
-	viper.SetDefault("thresholds.battery.low", defaultBatteryLowThreshold)
-	viper.SetDefault("devices", []Device{}) // Empty device list by default
+	v.SetDefault("server.port", defaultPort)
+	v.SetDefault("bluetooth.scanInterval", defaultScanInterval)
+	v.SetDefault("bluetooth.scanDuration", defaultScanDuration)
+	v.SetDefault("openmeteo.enabled", defaultOpenMeteoEnabled)
+	v.SetDefault("openmeteo.interval", defaultOpenMeteoInterval)
+	v.SetDefault("openmeteo.latitude", defaultOpenMeteoLatitude)
+	v.SetDefault("openmeteo.longitude", defaultOpenMeteoLongitude)
+	v.SetDefault("metrics.refreshInterval", defaultRefreshInterval)
+	v.SetDefault("metrics.staleThreshold", defaultStaleThreshold)
+	v.SetDefault("thresholds.temperature.min", defaultTemperatureMin)
+	v.SetDefault("thresholds.temperature.max", defaultTemperatureMax)
+	v.SetDefault("thresholds.temperature.low", defaultTemperatureLowThreshold)
+	v.SetDefault("thresholds.temperature.high", defaultTemperatureHighThreshold)
+	v.SetDefault("thresholds.humidity.low", defaultHumidityLowThreshold)
+	v.SetDefault("thresholds.humidity.high", defaultHumidityHighThreshold)
+	v.SetDefault("thresholds.battery.low", defaultBatteryLowThreshold)
+	v.SetDefault("devices", []Device{}) // Empty device list by default
 
 	// Track configuration sources
 	sources := []ConfigSource{}
 
 	// Step 2: Try to load config.yaml file
-	viper.SetConfigName("config")
-	viper.SetConfigType("yaml")
-	viper.AddConfigPath(".")
+	v.SetConfigName("config")
+	v.SetConfigType("yaml")
+	v.AddConfigPath(".")
 
 	configFileUsed := false
-	if err := viper.ReadInConfig(); err == nil {
+	if err := v.ReadInConfig(); err == nil {
 		configFileUsed = true
-		log.Printf("Loaded configuration from: %s", viper.ConfigFileUsed())
+		log.Printf("Loaded configuration from: %s", v.ConfigFileUsed())
 	} else {
 		log.Printf("No config.yaml found, using defaults and environment variables")
 	}
 
 	// Step 3: Bind environment variables (highest priority)
-	viper.SetEnvPrefix("")
-	viper.AutomaticEnv()
-	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.SetEnvPrefix("")
+	v.AutomaticEnv()
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 
 	// Bind specific environment variables with backward compatibility
-	viper.BindEnv("server.port", "PORT")
-	viper.BindEnv("bluetooth.scanInterval", "SCAN_INTERVAL")
-	viper.BindEnv("bluetooth.scanDuration", "SCAN_DURATION")
-	viper.BindEnv("metrics.refreshInterval", "REFRESH_INTERVAL")
-	viper.BindEnv("metrics.staleThreshold", "STALE_THRESHOLD")
-	viper.BindEnv("thresholds.temperature.min", "TEMPERATURE_MIN")
-	viper.BindEnv("thresholds.temperature.max", "TEMPERATURE_MAX")
-	viper.BindEnv("thresholds.temperature.low", "TEMPERATURE_LOW_THRESHOLD")
-	viper.BindEnv("thresholds.temperature.high", "TEMPERATURE_HIGH_THRESHOLD")
-	viper.BindEnv("thresholds.humidity.low", "HUMIDITY_LOW_THRESHOLD")
-	viper.BindEnv("thresholds.humidity.high", "HUMIDITY_HIGH_THRESHOLD")
-	viper.BindEnv("thresholds.battery.low", "BATTERY_LOW_THRESHOLD")
+	v.BindEnv("server.port", "PORT")
+	v.BindEnv("bluetooth.scanInterval", "SCAN_INTERVAL")
+	v.BindEnv("bluetooth.scanDuration", "SCAN_DURATION")
+	v.BindEnv("metrics.refreshInterval", "REFRESH_INTERVAL")
+	v.BindEnv("metrics.staleThreshold", "STALE_THRESHOLD")
+	v.BindEnv("thresholds.temperature.min", "TEMPERATURE_MIN")
+	v.BindEnv("thresholds.temperature.max", "TEMPERATURE_MAX")
+	v.BindEnv("thresholds.temperature.low", "TEMPERATURE_LOW_THRESHOLD")
+	v.BindEnv("thresholds.temperature.high", "TEMPERATURE_HIGH_THRESHOLD")
+	v.BindEnv("thresholds.humidity.low", "HUMIDITY_LOW_THRESHOLD")
+	v.BindEnv("thresholds.humidity.high", "HUMIDITY_HIGH_THRESHOLD")
+	v.BindEnv("thresholds.battery.low", "BATTERY_LOW_THRESHOLD")
 
 	// Unmarshal configuration
 	var config Config
-	if err := viper.Unmarshal(&config); err != nil {
+	if err := v.Unmarshal(&config); err != nil {
 		return nil, nil, fmt.Errorf("unable to decode config into struct: %v", err)
 	}
 
@@ -195,7 +200,7 @@ func initConfig() (*Config, []ConfigSource, error) {
 	// Add devices source information
 	devicesSource := "default"
 	if len(config.Devices) > 0 {
-		if configFileUsed && viper.InConfig("devices") {
+		if configFileUsed && v.InConfig("devices") {
 			devicesSource = "config.yaml"
 		}
 	}
@@ -209,7 +214,7 @@ func initConfig() (*Config, []ConfigSource, error) {
 		source := "default"
 		if os.Getenv(item.envVar) != "" {
 			source = "environment"
-		} else if configFileUsed && viper.InConfig(item.key) {
+		} else if configFileUsed && v.InConfig(item.key) {
 			source = "config.yaml"
 		}
 		sources = append(sources, ConfigSource{

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -395,6 +396,81 @@ func getGaugeValue(g prometheus.Gauge) float64 {
 	var m dto.Metric
 	g.Write(&m)
 	return m.GetGauge().GetValue()
+}
+
+func TestRestartRequiredChanges(t *testing.T) {
+	base := &Config{}
+	base.Bluetooth.ScanInterval = "2h"
+	base.Bluetooth.ScanDuration = "30s"
+	base.Metrics.RefreshInterval = "30s"
+	base.Metrics.StaleThreshold = "5m"
+
+	if got := restartRequiredChanges(base, base); len(got) != 0 {
+		t.Errorf("identical configs: got %v, want no changes", got)
+	}
+
+	other := *base
+	other.Bluetooth.ScanDuration = "10s"
+	other.Metrics.StaleThreshold = "15m"
+	got := restartRequiredChanges(base, &other)
+	want := []string{"bluetooth.scanDuration", "metrics.staleThreshold"}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+
+	if got := restartRequiredChanges(nil, base); got != nil {
+		t.Errorf("nil old config: got %v, want nil", got)
+	}
+}
+
+// A stale device must be reset exactly once: after the gauges are deleted its
+// lastUpdateTime entry goes too, so later ticks neither re-log nor re-delete.
+func TestCheckForStaleMetrics_ResetsOnce(t *testing.T) {
+	temperatureGauge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{Name: "test_temp"},
+		[]string{"name"},
+	)
+	humidityGauge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{Name: "test_hum"},
+		[]string{"name"},
+	)
+	batteryGauge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{Name: "test_bat"},
+		[]string{"name"},
+	)
+
+	mutex.Lock()
+	knownGovees["AA:BB:CC"] = KnownGovee{Name: "GoneRoom"}
+	lastUpdateTime = make(map[string]time.Time)
+	lastUpdateTime["GoneRoom"] = time.Now().Add(-6 * time.Minute)
+	mutex.Unlock()
+	t.Cleanup(func() {
+		mutex.Lock()
+		delete(knownGovees, "AA:BB:CC")
+		mutex.Unlock()
+	})
+
+	config := &Config{}
+	config.Metrics.StaleThreshold = "5m"
+
+	var logBuf bytes.Buffer
+	originalOutput := log.Writer()
+	defer log.SetOutput(originalOutput)
+	log.SetOutput(&logBuf)
+
+	checkForStaleMetrics(config)
+	checkForStaleMetrics(config)
+
+	if n := strings.Count(logBuf.String(), "reset due to inactivity"); n != 1 {
+		t.Errorf("stale reset logged %d times over two runs, want 1", n)
+	}
+
+	mutex.Lock()
+	_, stillTracked := lastUpdateTime["GoneRoom"]
+	mutex.Unlock()
+	if stillTracked {
+		t.Error("GoneRoom should be removed from lastUpdateTime after the reset")
+	}
 }
 
 func TestScanCompletionLogging(t *testing.T) {
