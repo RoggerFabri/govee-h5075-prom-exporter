@@ -453,8 +453,16 @@ async function manualRefresh() {
 
 // Initialize when DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-    // Set initial theme
-    document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'dark');
+    // Initial theme: stored choice wins, else the OS (and keep following the
+    // OS only until the user picks one - toggleTheme stores on first click)
+    const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: light)');
+    document.documentElement.setAttribute(
+        'data-theme', resolveInitialTheme(localStorage.getItem('theme'), colorSchemeQuery.matches));
+    colorSchemeQuery.addEventListener('change', (e) => {
+        if (!localStorage.getItem('theme')) {
+            document.documentElement.setAttribute('data-theme', resolveInitialTheme(null, e.matches));
+        }
+    });
     
     // Set initial layout (auto by default)
     const savedLayout = localStorage.getItem('layout') || 'auto';
