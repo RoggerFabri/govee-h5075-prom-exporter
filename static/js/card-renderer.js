@@ -43,6 +43,21 @@ function humanizeAgo(unixSeconds) {
     return `${Math.round(delta / 86400)} d ago`;
 }
 
+// Comfort-band notches on the temperature/humidity bars, at the configured
+// threshold boundaries mapped onto each bar's scale
+function bandTicks(type) {
+    const tick = (left) => `<span class="band-tick" style="left: ${left}%" aria-hidden="true"></span>`;
+    if (type === 'temperature') {
+        const pct = (v) => Math.max(0, Math.min(100, ((v - MIN_TEMPERATURE) / (MAX_TEMPERATURE - MIN_TEMPERATURE)) * 100));
+        return tick(pct(TEMPERATURE_LOW_THRESHOLD)) + tick(pct(TEMPERATURE_HIGH_THRESHOLD));
+    }
+    if (type === 'humidity') {
+        const clamp = (v) => Math.max(0, Math.min(100, v));
+        return tick(clamp(HUMIDITY_LOW_THRESHOLD)) + tick(clamp(HUMIDITY_HIGH_THRESHOLD));
+    }
+    return '';
+}
+
 // Helper function to escape HTML
 function escapeHtml(str) {
     const div = document.createElement('div');
@@ -148,6 +163,7 @@ function createMetricElement(label, value, unit, type, previousValue = null, sho
                  aria-valuemax="${type === 'temperature' ? MAX_TEMPERATURE : '100'}"
                  aria-label="${label} level">
                 <div class="progress" style="width: ${percentage}%"></div>
+                ${bandTicks(type)}
             </div>
         </div>
     `;

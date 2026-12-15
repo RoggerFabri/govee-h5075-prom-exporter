@@ -209,12 +209,13 @@
         }
     }
 
-    /* Header */
+    /* Header: in-flow sticky pill at the top — a fixed bottom pill covered
+       group headers mid-scroll on every viewport */
     .header {
-        position: fixed;
-        bottom: 20px;
-        left: 50%;
-        transform: translateX(-50%);
+        position: sticky;
+        top: max(8px, env(safe-area-inset-top));
+        width: fit-content;
+        margin: 0 auto 12px;
         z-index: 1000;
         display: flex;
         gap: 15px;
