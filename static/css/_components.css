@@ -364,7 +364,45 @@
         opacity: 0.95;
     }
 
-    /* Comfort-band notches at the configured threshold boundaries */
+        /* Aggregate stale-sensor chip in the header pill */
+    .health-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border: none;
+        border-radius: 999px;
+        background: rgba(var(--warning-color-rgb), 0.18);
+        color: var(--warning-color);
+        font: inherit;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .health-chip[hidden] {
+        display: none;
+    }
+
+    .health-chip:hover {
+        background: rgba(var(--warning-color-rgb), 0.32);
+    }
+
+    /* Brief highlight when the health chip jumps to a card */
+    .card-flash {
+        animation: card-flash 1.2s ease-out 1;
+    }
+
+    @keyframes card-flash {
+        0% {
+            box-shadow: 0 0 0 3px rgba(var(--warning-color-rgb), 0.9);
+        }
+
+        100% {
+            box-shadow: 0 0 0 3px rgba(var(--warning-color-rgb), 0);
+        }
+    }
+
+/* Comfort-band notches at the configured threshold boundaries */
     .band-tick {
         position: absolute;
         top: 0;

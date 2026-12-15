@@ -22,6 +22,35 @@ function formatLastUpdate() {
 // Wall clock of the last successful fetch, so the pill can tick a relative age
 let lastUpdateMs = Date.now();
 
+// Aggregate health for the pill: stale/never-seen rooms, recomputed per render
+let lastStaleRooms = [];
+let lastStaleGroup = {};
+
+function updateHealthChip() {
+    const chip = document.getElementById('health-chip');
+    if (!chip) return;
+    const n = lastStaleRooms.length;
+    chip.hidden = n === 0;
+    if (n === 0) return;
+    chip.textContent = `⚠ ${n}`;
+    const label = `${n} stale or offline sensor${n === 1 ? '' : 's'}: ${lastStaleRooms.join(', ')}`;
+    chip.setAttribute('aria-label', label);
+    chip.title = label;
+}
+
+// Jump the viewport to the first stale/never-seen card, expanding its group
+function jumpToFirstStale() {
+    const room = lastStaleRooms[0];
+    if (!room) return;
+    const card = document.querySelector(`.card[data-room="${CSS.escape(room)}"]`);
+    if (!card) return;
+    const groupEl = card.closest('.device-group');
+    if (groupEl && groupEl.classList.contains('collapsed')) toggleGroup(groupEl);
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.add('card-flash');
+    setTimeout(() => card.classList.remove('card-flash'), 1200);
+}
+
 // Update timestamp display: relative age ticks between fetches, the absolute
 // clock lives in the tooltip so neither ever lies about freshness
 function updateTimestamp() {
@@ -139,6 +168,21 @@ async function fetchMetrics() {
             }
             groupedRooms[groupName].push({ name: room, displayName: data.displayName || room, data });
         });
+
+        // Aggregate health for the pill, same rule as the group warnings
+        lastStaleRooms = [];
+        lastStaleGroup = {};
+        Object.entries(groupedRooms).forEach(([groupName, roomsInGroup]) => {
+            roomsInGroup.forEach(({ name, data }) => {
+                lastStaleGroup[name] = groupName;
+            });
+            lastStaleRooms.push(...staleRoomNames(roomsInGroup.map(({ name, data }) => ({
+                name,
+                status: data.status || 'active',
+                isWeatherStation: !!data.isWeatherStation,
+            }))));
+        });
+        updateHealthChip();
         
         // Sort rooms alphabetically within each group
         Object.keys(groupedRooms).forEach(groupName => {
@@ -427,6 +471,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!document.hidden) updateTimestamp();
     });
     
+    // Health chip jump-to-card
+    const healthChip = document.getElementById('health-chip');
+    if (healthChip) healthChip.addEventListener('click', jumpToFirstStale);
+
     // Event delegation for group header clicks
     const container = document.getElementById('sensors-container');
     container.addEventListener('click', (e) => {
