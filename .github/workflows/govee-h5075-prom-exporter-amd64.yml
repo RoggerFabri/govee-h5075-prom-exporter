@@ -69,6 +69,9 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Run JS tests
+        run: node --test tests/js/
+
       - name: Build frontend assets
         run: node build-css.js && node build-js.js && node build-sw.js
 

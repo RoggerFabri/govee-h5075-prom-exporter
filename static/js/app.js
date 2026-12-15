@@ -19,11 +19,20 @@ function formatLastUpdate() {
     return now.toLocaleTimeString();
 }
 
-// Update timestamp display
+// Wall clock of the last successful fetch, so the pill can tick a relative age
+let lastUpdateMs = Date.now();
+
+// Update timestamp display: relative age ticks between fetches, the absolute
+// clock lives in the tooltip so neither ever lies about freshness
 function updateTimestamp() {
+    const lastUpdateEl = document.querySelector('.last-update');
     const timestampEl = document.querySelector('.last-update .timestamp');
-    if (timestampEl) {
-        timestampEl.textContent = `Last updated: ${formatLastUpdate()}`;
+    if (!timestampEl) return;
+    const absolute = new Date(lastUpdateMs).toLocaleTimeString();
+    timestampEl.textContent = formatRelativeAge(Date.now() - lastUpdateMs) || absolute;
+    if (lastUpdateEl) {
+        lastUpdateEl.title = `Last updated: ${absolute}`;
+        lastUpdateEl.setAttribute('aria-label', `Last updated: ${absolute}`);
     }
 }
 
@@ -101,6 +110,7 @@ async function fetchMetrics() {
         markFetchSuccess();
         
         // Update timestamp
+        lastUpdateMs = Date.now();
         updateTimestamp();
         
         // Store previous values for comparison
@@ -410,8 +420,12 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load persisted state
     loadPersistedState();
     
-    // Initial timestamp
+    // Initial timestamp, then keep the relative age honest between fetches
     updateTimestamp();
+    setInterval(updateTimestamp, 5000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) updateTimestamp();
+    });
     
     // Event delegation for group header clicks
     const container = document.getElementById('sensors-container');

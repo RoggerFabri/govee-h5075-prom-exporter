@@ -10,6 +10,7 @@ const path = require('path');
 
 // Define the order of JS files to concatenate (dependency order)
 const jsFiles = [
+    'static/js/time-utils.js',
     'static/js/config.js',
     'static/js/layout.js',
     'static/js/connectivity.js',
