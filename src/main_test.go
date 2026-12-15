@@ -24,6 +24,7 @@ func resetState() {
 	deviceFirstSeen = make(map[string]time.Time)
 	deviceLastLoggedVals = make(map[string]lastLoggedValues)
 	deviceStatusGauge.Reset()
+	deviceLastSeenGauge.Reset()
 }
 
 func getStatusValue(t *testing.T, name, status string) float64 {
@@ -110,13 +111,13 @@ func TestUpdateAllDeviceStatuses_ConfigRemovalCleansStatus(t *testing.T) {
 	}
 	loadKnownGovees(newConfig)
 
-	// Office status metrics should be removed (no samples with name="Office")
+	// Office status and last-seen metrics should be removed (no samples with name="Office")
 	metrics, err := prometheus.DefaultGatherer.Gather()
 	if err != nil {
 		t.Fatalf("gather metrics: %v", err)
 	}
 	for _, mf := range metrics {
-		if mf.GetName() != "govee_device_status" {
+		if mf.GetName() != "govee_device_status" && mf.GetName() != "govee_device_last_seen_seconds" {
 			continue
 		}
 		for _, m := range mf.GetMetric() {
@@ -442,7 +443,9 @@ func TestCheckForStaleMetrics_ResetsOnce(t *testing.T) {
 	mutex.Lock()
 	knownGovees["AA:BB:CC"] = KnownGovee{Name: "GoneRoom"}
 	lastUpdateTime = make(map[string]time.Time)
-	lastUpdateTime["GoneRoom"] = time.Now().Add(-6 * time.Minute)
+	staleSeen := time.Now().Add(-6 * time.Minute)
+	lastUpdateTime["GoneRoom"] = staleSeen
+	deviceLastSeenGauge.WithLabelValues("GoneRoom").Set(float64(staleSeen.Unix()))
 	mutex.Unlock()
 	t.Cleanup(func() {
 		mutex.Lock()
@@ -470,6 +473,70 @@ func TestCheckForStaleMetrics_ResetsOnce(t *testing.T) {
 	mutex.Unlock()
 	if stillTracked {
 		t.Error("GoneRoom should be removed from lastUpdateTime after the reset")
+	}
+
+	// The last-seen time must survive the reset: the UI shows "last seen … ago".
+	got := getGaugeValue(deviceLastSeenGauge.WithLabelValues("GoneRoom"))
+	if got != float64(staleSeen.Unix()) {
+		t.Errorf("last-seen gauge = %v, want %v", got, float64(staleSeen.Unix()))
+	}
+}
+
+func TestParseGoveeDataSetsLastSeen(t *testing.T) {
+	resetState()
+	t.Cleanup(resetState)
+
+	mutex.Lock()
+	knownGovees["AA:BB:CC"] = KnownGovee{Name: "Hall"}
+	mutex.Unlock()
+
+	// 211552 → 21.1°C / 55.2%, battery 85
+	data := []byte{0x11, 0x03, 0x3A, 0x60, 85}
+	before := time.Now()
+	parseGoveeData(KnownGovee{Name: "Hall"}, data)
+
+	got := getGaugeValue(deviceLastSeenGauge.WithLabelValues("Hall"))
+	if got < float64(before.Unix()) || got > float64(time.Now().Unix()) {
+		t.Errorf("last-seen gauge = %v, want between %d and %d", got, before.Unix(), time.Now().Unix())
+	}
+}
+
+func TestLoadKnownGovees_CleansResetDeviceState(t *testing.T) {
+	resetState()
+	t.Cleanup(resetState)
+
+	mutex.Lock()
+	knownGovees["AA:BB:CC"] = KnownGovee{Name: "Ghost"}
+	lastUpdateTime = make(map[string]time.Time)
+	lastUpdateTime["Ghost"] = time.Now().Add(-6 * time.Minute)
+	mutex.Unlock()
+
+	// One stale reset drops the lastUpdateTime entry but keeps gauges.
+	config := &Config{}
+	config.Metrics.StaleThreshold = "5m"
+	checkForStaleMetrics(config)
+
+	// Config no longer lists the device: all per-device state goes.
+	loadKnownGovees(&Config{Devices: []Device{{MAC: "DD:EE:FF", Name: "Kitchen"}}})
+
+	if _, ok := lastUpdateTime["Ghost"]; ok {
+		t.Error("lastUpdateTime entry survived config removal")
+	}
+	metrics, err := prometheus.DefaultGatherer.Gather()
+	if err != nil {
+		t.Fatalf("gather: %v", err)
+	}
+	for _, mf := range metrics {
+		if mf.GetName() != "govee_device_last_seen_seconds" && mf.GetName() != "govee_device_status" {
+			continue
+		}
+		for _, m := range mf.GetMetric() {
+			for _, lp := range m.GetLabel() {
+				if lp.GetName() == "name" && lp.GetValue() == "Ghost" {
+					t.Errorf("%s still has a Ghost label after config removal", mf.GetName())
+				}
+			}
+		}
 	}
 }
 

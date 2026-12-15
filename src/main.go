@@ -94,6 +94,13 @@ var (
 		},
 		[]string{"name", "status"},
 	)
+	deviceLastSeenGauge = prometheus.NewGaugeVec(
+		prometheus.GaugeOpts{
+			Name: "govee_device_last_seen_seconds",
+			Help: "Unix time of the last BLE advertisement per device; survives a stale reset so the UI can report how long ago a sensor went quiet",
+		},
+		[]string{"name"},
+	)
 )
 
 // Application constants
@@ -112,6 +119,7 @@ func init() {
 	prometheus.MustRegister(openMeteoTemperatureGauge)
 	prometheus.MustRegister(openMeteoHumidityGauge)
 	prometheus.MustRegister(deviceStatusGauge)
+	prometheus.MustRegister(deviceLastSeenGauge)
 }
 
 // loadKnownGovees loads device configuration from config into the knownGovees map
@@ -150,13 +158,17 @@ func loadKnownGovees(config *Config) {
 	for _, device := range newMap {
 		existingNames[device.Name] = struct{}{}
 	}
-	for name := range lastUpdateTime {
+	// Iterate the old device map, not lastUpdateTime: a reset device keeps its
+	// status and last-seen labels but no lastUpdateTime entry, and would leak.
+	for _, old := range knownGovees {
+		name := old.Name
 		if _, ok := existingNames[name]; !ok {
 			delete(lastUpdateTime, name)
 			delete(deviceFirstSeen, name)
 			for _, status := range statusLabels {
 				deviceStatusGauge.DeleteLabelValues(name, status)
 			}
+			deviceLastSeenGauge.DeleteLabelValues(name)
 		}
 	}
 
@@ -506,6 +518,7 @@ func parseGoveeData(govee KnownGovee, data []byte) {
 		deviceFirstSeen[govee.Name] = time.Now()
 	}
 	lastUpdateTime[govee.Name] = time.Now()
+	deviceLastSeenGauge.WithLabelValues(govee.Name).Set(float64(lastUpdateTime[govee.Name].Unix()))
 	setDeviceStatusLocked(govee.Name, "active")
 	mutex.Unlock()
 
