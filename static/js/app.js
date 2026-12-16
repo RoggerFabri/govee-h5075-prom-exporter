@@ -29,11 +29,19 @@ let lastStaleGroup = {};
 function updateHealthChip() {
     const chip = document.getElementById('health-chip');
     if (!chip) return;
+    const countEl = chip.querySelector('.chip-count');
+    const liveEl = chip.querySelector('.sr-only');
     const n = lastStaleRooms.length;
     chip.hidden = n === 0;
-    if (n === 0) return;
-    chip.textContent = `⚠ ${n}`;
+    if (n === 0) {
+        if (liveEl) liveEl.textContent = '';
+        return;
+    }
     const label = `${n} stale or offline sensor${n === 1 ? '' : 's'}: ${lastStaleRooms.join(', ')}`;
+    if (countEl) countEl.textContent = `⚠ ${n}`;
+    // the button keeps its own semantics; the sr-only live span is what
+    // announces count changes to screen readers
+    if (liveEl) liveEl.textContent = label;
     chip.setAttribute('aria-label', label);
     chip.title = label;
 }
