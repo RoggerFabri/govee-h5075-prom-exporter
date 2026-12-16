@@ -261,6 +261,47 @@
         fill: currentColor;
     }
 
+    /* Aggregate stale-sensor chip: icon with a corner count badge, fixed
+       size so a narrow pill can never wrap it. Lives here, not in
+       _components.css: the layers order puts layouts after components, so
+       only a layouts-layer rule can outrank the ".header button" rule above
+       (grey, text colour, overflow hidden, 24px svg). */
+    .header .health-chip {
+        overflow: visible;
+        background-color: rgba(var(--warning-color-rgb), 0.18);
+        color: var(--warning-color);
+    }
+
+    .header .health-chip:hover {
+        background-color: rgba(var(--warning-color-rgb), 0.32);
+        transform: translateY(-2px);
+    }
+
+    .header .health-chip svg {
+        width: 16px;
+        height: 16px;
+    }
+
+    .health-chip[hidden] {
+        display: none;
+    }
+
+    .chip-count {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 16px;
+        height: 16px;
+        padding: 0 4px;
+        border-radius: 999px;
+        background: var(--warning-color);
+        color: #14141a;
+        font-size: 0.7rem;
+        font-weight: 700;
+        line-height: 16px;
+        text-align: center;
+    }
+
     /* Weather Group Styling */
     .device-group[data-group="Outdoor Weather"] .group-header {
         background: linear-gradient(90deg, rgba(233, 76, 175, 0.08) 0%, var(--card-bg) 100%);

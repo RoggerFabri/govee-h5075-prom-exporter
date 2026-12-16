@@ -31,7 +31,7 @@ function updateHealthChip() {
         return;
     }
     const label = `${n} stale or offline sensor${n === 1 ? '' : 's'}: ${lastStaleRooms.join(', ')}`;
-    if (countEl) countEl.textContent = `⚠ ${n}`;
+    if (countEl) countEl.textContent = String(n);
     // the button keeps its own semantics; the sr-only live span is what
     // announces count changes to screen readers
     if (liveEl) liveEl.textContent = label;

@@ -364,29 +364,6 @@
         opacity: 0.95;
     }
 
-    /* Aggregate stale-sensor chip in the header pill */
-    .health-chip {
-        display: inline-flex;
-        align-items: center;
-        padding: 4px 10px;
-        border: none;
-        border-radius: 999px;
-        background: rgba(var(--warning-color-rgb), 0.18);
-        color: var(--warning-color);
-        font: inherit;
-        font-size: 0.85rem;
-        font-weight: 600;
-        cursor: pointer;
-    }
-
-    .health-chip[hidden] {
-        display: none;
-    }
-
-    .health-chip:hover {
-        background: rgba(var(--warning-color-rgb), 0.32);
-    }
-
     /* Brief highlight when the health chip jumps to a card */
     .card-flash {
         animation: card-flash 1.2s ease-out 1;
