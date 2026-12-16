@@ -364,7 +364,7 @@
         opacity: 0.95;
     }
 
-        /* Aggregate stale-sensor chip in the header pill */
+    /* Aggregate stale-sensor chip in the header pill */
     .health-chip {
         display: inline-flex;
         align-items: center;
@@ -402,7 +402,7 @@
         }
     }
 
-/* Comfort-band notches at the configured threshold boundaries */
+    /* Comfort-band notches at the configured threshold boundaries */
     .band-tick {
         position: absolute;
         top: 0;

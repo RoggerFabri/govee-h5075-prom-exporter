@@ -13,18 +13,11 @@ if ('serviceWorker' in navigator) {
     });
 }
 
-// Format timestamp
-function formatLastUpdate() {
-    const now = new Date();
-    return now.toLocaleTimeString();
-}
-
 // Wall clock of the last successful fetch, so the pill can tick a relative age
 let lastUpdateMs = Date.now();
 
 // Aggregate health for the pill: stale/never-seen rooms, recomputed per render
 let lastStaleRooms = [];
-let lastStaleGroup = {};
 
 function updateHealthChip() {
     const chip = document.getElementById('health-chip');
@@ -179,11 +172,7 @@ async function fetchMetrics() {
 
         // Aggregate health for the pill, same rule as the group warnings
         lastStaleRooms = [];
-        lastStaleGroup = {};
-        Object.entries(groupedRooms).forEach(([groupName, roomsInGroup]) => {
-            roomsInGroup.forEach(({ name, data }) => {
-                lastStaleGroup[name] = groupName;
-            });
+        Object.values(groupedRooms).forEach((roomsInGroup) => {
             lastStaleRooms.push(...staleRoomNames(roomsInGroup.map(({ name, data }) => ({
                 name,
                 status: data.status || 'active',
